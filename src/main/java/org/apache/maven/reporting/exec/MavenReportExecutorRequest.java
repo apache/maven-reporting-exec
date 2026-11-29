@@ -66,23 +66,11 @@ public class MavenReportExecutorRequest {
         this.project = project;
     }
 
-    /**
-     * @deprecated Since 2.1.0, use {@link #setReportPlugins(org.apache.maven.model.ReportPlugin[])} instead: the
-     *     internal {@link ReportPlugin} type is package-private, so callers outside this package cannot use the
-     *     plugins returned here. This accessor will become package-private in the next major version.
-     */
-    @Deprecated
-    public ReportPlugin[] getReportPlugins() {
+    ReportPlugin[] getReportPlugins() {
         return reportPlugins;
     }
 
-    /**
-     * @deprecated Since 2.1.0, use {@link #setReportPlugins(org.apache.maven.model.ReportPlugin[])} instead: the
-     *     internal {@link ReportPlugin} type is package-private, so callers outside this package cannot create the
-     *     argument. This setter will become package-private in the next major version.
-     */
-    @Deprecated
-    public void setReportPlugins(ReportPlugin[] reportPlugins) {
+    void setReportPlugins(ReportPlugin[] reportPlugins) {
         this.reportPlugins = reportPlugins;
     }
 
