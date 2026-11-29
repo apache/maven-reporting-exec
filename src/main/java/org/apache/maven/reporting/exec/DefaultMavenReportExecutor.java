@@ -26,12 +26,16 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.lifecycle.LifecycleExecutor;
+import org.apache.maven.lifecycle.MavenExecutionPlan;
 import org.apache.maven.model.Build;
 import org.apache.maven.model.Plugin;
 import org.apache.maven.plugin.MavenPluginManager;
@@ -139,6 +143,18 @@ public class DefaultMavenReportExecutor implements MavenReportExecutor {
      */
     private static final List<String> EXCLUDES =
             Arrays.asList("doxia-sink-api", "doxia-site-renderer", "maven-reporting-api");
+
+    /**
+     * Session-scoped key for the mojos already executed in this session. The public
+     * {@link LifecycleExecutor#calculateForkedExecutions(MojoExecution, MavenSession)} entry point starts with an
+     * empty set of already planned executions, so each report would otherwise fork the same phases again.
+     */
+    private static final Object EXECUTED_FORKS_KEY = DefaultMavenReportExecutor.class.getName() + ".executedForks";
+
+    private static final class ExecutedForks {
+        private final Map<String, Set<String>> byProject = new ConcurrentHashMap<>();
+        private boolean seeded;
+    }
 
     @Inject
     public DefaultMavenReportExecutor(
@@ -368,11 +384,15 @@ public class DefaultMavenReportExecutor implements MavenReportExecutor {
                 execution = "'" + mojoDescriptor.getExecuteGoal() + "' forked goal execution";
             }
 
-            LOGGER.info("Preparing {} requires {}", reportDescription, execution);
+            if (filterForkedExecutions(coreSession(mavenReportExecutorRequest), mojoExecution)) {
+                LOGGER.info("Preparing {} requires {}", reportDescription, execution);
 
-            lifecycleExecutor.executeForkedExecutions(mojoExecution, coreSession(mavenReportExecutorRequest));
+                lifecycleExecutor.executeForkedExecutions(mojoExecution, coreSession(mavenReportExecutorRequest));
 
-            LOGGER.info("{} for {} preparation done", execution, reportDescription);
+                LOGGER.info("{} for {} preparation done", execution, reportDescription);
+            } else {
+                LOGGER.info("Skipping {} for {}: already executed in this session", execution, reportDescription);
+            }
         }
 
         return mavenReportExecution;
@@ -383,6 +403,105 @@ public class DefaultMavenReportExecutor implements MavenReportExecutor {
                 && "pom".equals(project.getPackaging())
                 && (project.getModules() != null)
                 && !project.getModules().isEmpty();
+    }
+
+    /**
+     * Removes from the fork the mojos which are already part of the main build plan or were executed by an earlier
+     * report in this session. Returns whether anything is left to execute.
+     */
+    boolean filterForkedExecutions(MavenSession session, MojoExecution mojoExecution) {
+        Map<String, List<MojoExecution>> forks = mojoExecution.getForkedExecutions();
+        if (forks.isEmpty()) {
+            return false;
+        }
+
+        ExecutedForks executed = executedForks(session);
+        Map<String, List<MojoExecution>> remainingByProject = new LinkedHashMap<>();
+        for (Map.Entry<String, List<MojoExecution>> fork : forks.entrySet()) {
+            Set<String> executedInProject =
+                    executed.byProject.computeIfAbsent(fork.getKey(), key -> ConcurrentHashMap.newKeySet());
+            List<MojoExecution> remaining = new ArrayList<>();
+            for (MojoExecution forked : fork.getValue()) {
+                MojoDescriptor descriptor = forked.getMojoDescriptor();
+                if (descriptor == null || executedInProject.add(descriptor.getId())) {
+                    remaining.add(forked);
+                }
+            }
+            if (!remaining.isEmpty()) {
+                remainingByProject.put(fork.getKey(), remaining);
+            }
+        }
+
+        forks.clear();
+        forks.putAll(remainingByProject);
+        return !remainingByProject.isEmpty();
+    }
+
+    private ExecutedForks executedForks(MavenSession session) {
+        ExecutedForks executed = (ExecutedForks)
+                session.getRepositorySession().getData().computeIfAbsent(EXECUTED_FORKS_KEY, ExecutedForks::new);
+        if (!executed.seeded) {
+            synchronized (executed) {
+                if (!executed.seeded) {
+                    seedExecutedForks(executed, session);
+                    executed.seeded = true;
+                }
+            }
+        }
+        return executed;
+    }
+
+    private void seedExecutedForks(ExecutedForks executed, MavenSession session) {
+        List<String> tasks = goalsBeforeSite(session.getGoals());
+        if (tasks.isEmpty()) {
+            return;
+        }
+        try {
+            MavenExecutionPlan plan = lifecycleExecutor.calculateExecutionPlan(session, tasks.toArray(new String[0]));
+            for (MojoExecution execution : plan.getMojoExecutions()) {
+                remember(executed, projectKey(session.getCurrentProject()), execution);
+            }
+        } catch (Exception e) {
+            // Recomputing the main plan is best effort: keep forking as before when it cannot be calculated.
+            LOGGER.debug("Cannot calculate the main execution plan to skip redundant forked executions", e);
+        }
+    }
+
+    private static void remember(ExecutedForks executed, String projectKey, MojoExecution execution) {
+        MojoDescriptor descriptor = execution.getMojoDescriptor();
+        if (descriptor != null) {
+            executed.byProject
+                    .computeIfAbsent(projectKey, key -> ConcurrentHashMap.newKeySet())
+                    .add(descriptor.getId());
+        }
+        for (Map.Entry<String, List<MojoExecution>> fork :
+                execution.getForkedExecutions().entrySet()) {
+            for (MojoExecution forked : fork.getValue()) {
+                remember(executed, fork.getKey(), forked);
+            }
+        }
+    }
+
+    private static List<String> goalsBeforeSite(List<String> goals) {
+        if (goals == null) {
+            return Collections.emptyList();
+        }
+        List<String> beforeSite = new ArrayList<>();
+        for (String goal : goals) {
+            if (goal.equals("site")
+                    || goal.equals("site-deploy")
+                    || goal.startsWith("site:")
+                    || goal.startsWith("org.apache.maven.plugins:maven-site-plugin:")) {
+                return beforeSite;
+            }
+            beforeSite.add(goal);
+        }
+        // Site was not found in the goals: do not guess which mojos have already run.
+        return Collections.emptyList();
+    }
+
+    private static String projectKey(MavenProject project) {
+        return project.getGroupId() + ':' + project.getArtifactId() + ':' + project.getVersion();
     }
 
     private MavenReport getConfiguredMavenReport(
