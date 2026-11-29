@@ -21,7 +21,6 @@ package org.apache.maven.reporting.exec;
 import javax.inject.Inject;
 
 import java.io.File;
-import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -29,10 +28,6 @@ import java.util.List;
 import org.apache.maven.DefaultMaven;
 import org.apache.maven.Maven;
 import org.apache.maven.RepositoryUtils;
-import org.apache.maven.artifact.repository.ArtifactRepository;
-import org.apache.maven.artifact.repository.ArtifactRepositoryPolicy;
-import org.apache.maven.artifact.repository.layout.ArtifactRepositoryLayout;
-import org.apache.maven.bridge.MavenRepositorySystem;
 import org.apache.maven.cli.MavenCli;
 import org.apache.maven.cli.configuration.SettingsXmlConfigurationProcessor;
 import org.apache.maven.execution.DefaultMavenExecutionRequest;
@@ -160,7 +155,7 @@ public class TestDefaultMavenReportExecutor {
 
             mavenReportExecutorRequest.setProject(mavenProject);
 
-            MavenSession mavenSession = getMavenSession(getLocalRepo(), mavenProject);
+            MavenSession mavenSession = getMavenSession(mavenProject);
             mavenSession.setCurrentProject(mavenProject);
             mavenSession.setProjects(Arrays.asList(mavenProject));
             mavenReportExecutorRequest.setMavenSession(mavenSession);
@@ -186,10 +181,11 @@ public class TestDefaultMavenReportExecutor {
         }
     }
 
-    protected MavenSession getMavenSession(ArtifactRepository localRepository, final MavenProject mavenProject)
-            throws Exception {
+    protected MavenSession getMavenSession(final MavenProject mavenProject) throws Exception {
         request = new DefaultMavenExecutionRequest();
-        request.setLocalRepository(localRepository);
+        String localRepoPath =
+                System.getProperty("localRepository", MavenCli.USER_MAVEN_CONFIGURATION_HOME.getPath() + "/repository");
+        request.setLocalRepositoryPath(new File(localRepoPath));
 
         request.setWorkspaceReader(new WorkspaceReader() {
             @Override
@@ -213,8 +209,6 @@ public class TestDefaultMavenReportExecutor {
 
         plexusContainer.lookup(MavenExecutionRequestPopulator.class).populateDefaults(request);
 
-        request.setLocalRepository(getLocalRepo());
-        request.setLocalRepositoryPath(getLocalRepo().getBasedir());
         request.setCacheNotFound(false);
 
         request.setSystemProperties(System.getProperties());
@@ -246,25 +240,6 @@ public class TestDefaultMavenReportExecutor {
         };
     }
 
-    private ArtifactRepository getLocalRepo() throws Exception {
-        ArtifactRepositoryLayout defaultArtifactRepositoryLayout =
-                plexusContainer.lookup(ArtifactRepositoryLayout.class, "default");
-        String updatePolicyFlag = ArtifactRepositoryPolicy.UPDATE_POLICY_ALWAYS;
-        String checksumPolicyFlag = ArtifactRepositoryPolicy.CHECKSUM_POLICY_WARN;
-        ArtifactRepositoryPolicy snapshotsPolicy =
-                new ArtifactRepositoryPolicy(true, updatePolicyFlag, checksumPolicyFlag);
-        ArtifactRepositoryPolicy releasesPolicy =
-                new ArtifactRepositoryPolicy(true, updatePolicyFlag, checksumPolicyFlag);
-        String localRepoPath =
-                System.getProperty("localRepository", MavenCli.USER_MAVEN_CONFIGURATION_HOME.getPath() + "/repository");
-        return MavenRepositorySystem.createArtifactRepository(
-                "local",
-                Paths.get(localRepoPath).toUri().toASCIIString(),
-                defaultArtifactRepositoryLayout,
-                snapshotsPolicy,
-                releasesPolicy);
-    }
-
     public Settings getSettings() throws ComponentLookupException, SettingsBuildingException {
 
         SettingsBuildingRequest settingsBuildingRequest = new DefaultSettingsBuildingRequest();
@@ -289,14 +264,6 @@ public class TestDefaultMavenReportExecutor {
                     return RepositoryUtils.toRepos(request.getRemoteRepositories());
                 }
                 return super.getRemotePluginRepositories();
-            }
-
-            @Override
-            public List<ArtifactRepository> getRemoteArtifactRepositories() {
-                if (super.getRemotePluginRepositories() == null) {
-                    return request.getRemoteRepositories();
-                }
-                return super.getRemoteArtifactRepositories();
             }
 
             @Override
