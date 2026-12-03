@@ -61,6 +61,7 @@
     <slf4jVersion>1.7.36</slf4jVersion>
     <sitePluginVersion>${version.maven-site-plugin}</sitePluginVersion>
     <projectInfoReportsPluginVersion>${version.maven-project-info-reports-plugin}</projectInfoReportsPluginVersion>
+    <javadocPluginVersion>3.10.1</javadocPluginVersion>
     <project.build.outputTimestamp>2026-05-12T16:57:22Z</project.build.outputTimestamp>
   </properties>
 
@@ -241,6 +242,16 @@
         <configuration>
           <projectsDirectory>src/it</projectsDirectory>
           <ignoreFailures>false</ignoreFailures>
+          <!--
+            The ITs execute the site plugin, the project-info-reports plugin and (forked-lifecycle) the javadoc
+            plugin, whose closures (Doxia, flexmark, Jetty) are by far the largest downloads: resolve them once into
+            the cached repository, so install copies them into target/local-repo
+          -->
+          <extraArtifacts>
+            <extraArtifact>org.apache.maven.plugins:maven-site-plugin:${sitePluginVersion}</extraArtifact>
+            <extraArtifact>org.apache.maven.plugins:maven-project-info-reports-plugin:${projectInfoReportsPluginVersion}</extraArtifact>
+            <extraArtifact>org.apache.maven.plugins:maven-javadoc-plugin:${javadocPluginVersion}</extraArtifact>
+          </extraArtifacts>
           <properties>
             <maven.compiler.source>${maven.compiler.source}</maven.compiler.source>
             <maven.compiler.target>${maven.compiler.target}</maven.compiler.target>
