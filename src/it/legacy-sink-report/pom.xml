@@ -51,7 +51,7 @@ under the License.
     <excludeDefaults>true</excludeDefaults>
     <plugins>
       <plugin>
-        <!-- Do not update: the test needs a release that declares generate(org.codehaus.doxia.sink.Sink, Locale) -->
+        <!-- Do not update: the test needs a release built against maven-reporting-api older than 4.0.0 -->
         <groupId>org.jacoco</groupId>
         <artifactId>jacoco-maven-plugin</artifactId>
         <version>0.8.16</version>

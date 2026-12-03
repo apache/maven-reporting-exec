@@ -112,6 +112,12 @@ public class DefaultMavenReportExecutor implements MavenReportExecutor {
     private final PluginVersionResolver pluginVersionResolver;
 
     /**
+     * Package of the Doxia 1 types, such as {@code org.codehaus.doxia.sink.Sink}, that report plugins built against
+     * maven-reporting-api older than 4.0.0 still reference.
+     */
+    private static final String LEGACY_DOXIA_PACKAGE = "org/codehaus/doxia/";
+
+    /**
      * All packages which are imported from the Site plugin ClassRealm to the report plugin ClassRealm, overriding classes/packages from the actual report plugin classloader if any. <br>
      * This should correlate to the list of artifacts excluded via {@link #EXCLUDES} (imports are always considered first).
      * The given package names are used as prefix, so all classes/resources from the given packages and their sub-packages are imported.
@@ -395,6 +401,20 @@ public class DefaultMavenReportExecutor implements MavenReportExecutor {
                     Mojo.class, coreSession(mavenReportExecutorRequest), mojoExecution);
 
             return (MavenReport) mojo;
+        } catch (NoClassDefFoundError e) {
+            String missing = e.getMessage();
+            if (missing == null || !missing.startsWith(LEGACY_DOXIA_PACKAGE)) {
+                throw e;
+            }
+            MojoDescriptor mojoDescriptor = mojoExecution.getMojoDescriptor();
+            throw new PluginContainerException(
+                    mojoDescriptor,
+                    pluginDescriptor.getClassRealm(),
+                    "Report " + mojoDescriptor.getId() + " needs " + missing.replace('/', '.')
+                            + ", which Doxia 2 no longer provides: the plugin is built against"
+                            + " maven-reporting-api older than 4.0.0. Use a plugin release built against"
+                            + " maven-reporting-api 4.0.0 or later.",
+                    e);
         } catch (ClassCastException e) {
             if (LOGGER.isDebugEnabled()) {
                 LOGGER.warn("Skipping ClassCastException", e);

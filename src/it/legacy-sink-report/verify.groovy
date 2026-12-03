@@ -20,8 +20,7 @@
 
 content = new File(basedir, 'build.log').text
 
-// without org.codehaus.doxia.sink.Sink the site build fails before this line with
-// "A required class was missing ... org/codehaus/doxia/sink/Sink"
-assert content.contains('Configured 1 report for jacoco-maven-plugin:0.8.16: report')
+assert content.contains('Report org.jacoco:jacoco-maven-plugin:0.8.16:report needs org.codehaus.doxia.sink.Sink')
+assert content.contains('Use a plugin release built against maven-reporting-api 4.0.0 or later')
 
 return true
