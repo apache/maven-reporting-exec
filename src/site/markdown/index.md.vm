@@ -161,6 +161,21 @@ ${esc.h}${esc.h} Upgrading to 2.1.0
   2.0.0-M10, are removed. Nothing read the value; delete the call.
 - The library no longer depends on `maven-compat` and is built against Maven ${mavenVersion} instead of 3.6.3.
 - It depends on Maven Reporting API 4.1.0 and Doxia Sink API 2.2.0.
+- `MavenReportExecutorRequest.getReportPlugins()` and `setReportPlugins(ReportPlugin[])` are now package-private. Their
+  `ReportPlugin` type has been package-private since 1.5, so code outside the package could not use them; fill the
+  request with `setReportPlugins(org.apache.maven.model.ReportPlugin[])` instead. The change is binary incompatible.
+- The deprecated `org.codehaus.doxia.sink.Sink` is removed. Report plugins built against a Maven Reporting API older
+  than 4.0.0 declare `generate(org.codehaus.doxia.sink.Sink, Locale)` and can no longer run, so `mvn site` stops with
+  a message that names the plugin:
+
+  ```text
+  Report org.jacoco:jacoco-maven-plugin:0.8.16:report needs org.codehaus.doxia.sink.Sink, which Doxia 2 no longer provides: the plugin is built against maven-reporting-api older than 4.0.0. Use a plugin release built against maven-reporting-api 4.0.0 or later.
+  ```
+
+  Upgrade that report plugin to a release built against Maven Reporting API 4.0.0 or later.
+- `slf4j-api`, `javax.inject`, `maven-resolver-api`, `maven-resolver-util` and `plexus-classworlds` are now in
+  `provided` scope, because Maven supplies them to every plugin at runtime. A plugin that uses one of them in its own
+  code and relied on getting it through this library must now declare it.
 
 Notice on now obsolete reportPlugin format
 ------------------------------------------
