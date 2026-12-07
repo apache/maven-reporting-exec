@@ -252,10 +252,6 @@
             <extraArtifact>org.apache.maven.plugins:maven-project-info-reports-plugin:${projectInfoReportsPluginVersion}</extraArtifact>
             <extraArtifact>org.apache.maven.plugins:maven-javadoc-plugin:${javadocPluginVersion}</extraArtifact>
           </extraArtifacts>
-          <properties>
-            <maven.compiler.source>${maven.compiler.source}</maven.compiler.source>
-            <maven.compiler.target>${maven.compiler.target}</maven.compiler.target>
-          </properties>
         </configuration>
         <executions>
           <execution>
