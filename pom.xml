@@ -63,6 +63,8 @@
     <projectInfoReportsPluginVersion>${version.maven-project-info-reports-plugin}</projectInfoReportsPluginVersion>
     <javadocPluginVersion>3.10.1</javadocPluginVersion>
     <project.build.outputTimestamp>2026-12-06T22:26:46Z</project.build.outputTimestamp>
+    <!-- each IT forks its own Maven; override with -Dinvoker.parallelThreads=N -->
+    <invoker.parallelThreads>0.75C</invoker.parallelThreads>
   </properties>
 
   <dependencies>
@@ -242,6 +244,7 @@
         <configuration>
           <projectsDirectory>src/it</projectsDirectory>
           <ignoreFailures>false</ignoreFailures>
+          <mavenOpts>-XX:TieredStopAtLevel=1 -XX:+UseSerialGC</mavenOpts>
           <!--
             The ITs execute the site plugin, the project-info-reports plugin and (forked-lifecycle) the javadoc
             plugin, whose closures (Doxia, flexmark, Jetty) are by far the largest downloads: resolve them once into
