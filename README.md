@@ -49,3 +49,5 @@ Send pull requests against `master`; discuss larger changes on the
 [developer mailing list](https://maven.apache.org/mailing-lists.html) first. Spotless enforces the
 [Maven code style](https://maven.apache.org/developers/conventions/code.html) during the build; run
 `mvn spotless:apply` before you push. Pull request titles become entries in the release notes.
+
+See [AGENTS.md](AGENTS.md) for project-specific regression checks.
